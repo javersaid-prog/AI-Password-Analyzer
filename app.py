@@ -1,385 +1,315 @@
 import streamlit as st
-import pandas as pd
-import plotly.express as px
-from datetime import datetime
 
+from analyzer import analyze_password
+from ai_model import predict_strength
+
+
+# PAGE CONFIGURATION
 st.set_page_config(
-    page_title="AUTH-LAB",
+    page_title="AI Password Analyzer",
     page_icon="🔐",
-    layout="wide",
+    layout="wide"
 )
 
-# -------------------- STİL --------------------
 
-st.markdown(
-    """
-    <style>
-    .stApp {
-        background: linear-gradient(135deg, #080e1b 0%, #101b2d 55%, #0b1424 100%);
-        color: #e6edf7;
-    }
+# CUSTOM CSS
+st.markdown("""
+<style>
 
-    .block-container {
-        padding-top: 2.5rem;
-        padding-bottom: 3rem;
-        max-width: 1450px;
-    }
-
-    [data-testid="stSidebar"] {
-        background: #0a1220;
-        border-right: 1px solid #1d3049;
-    }
-
-    [data-testid="stSidebar"] h1 {
-        color: #42b9ff;
-        font-weight: 800;
-        letter-spacing: 2px;
-    }
-
-    [data-testid="stSidebar"] p {
-        color: #8298b4;
-    }
-
-    h1 {
-        color: #f0f6ff !important;
-        font-weight: 800 !important;
-        letter-spacing: -1px;
-    }
-
-    h2, h3 {
-        color: #dceaff !important;
-    }
-
-    [data-testid="stMetric"] {
-        background: linear-gradient(145deg, #172943, #101d30);
-        border: 1px solid #284564;
-        padding: 22px;
-        border-radius: 14px;
-        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.2);
-    }
-
-    [data-testid="stMetricLabel"] {
-        color: #91a9c5 !important;
-    }
-
-    [data-testid="stMetricValue"] {
-        color: #42b9ff !important;
-        font-weight: 800;
-    }
-
-    .stButton > button {
-        background: linear-gradient(90deg, #087cc1, #16a5d9);
-        color: white;
-        border: none;
-        border-radius: 9px;
-        padding: 10px 20px;
-        font-weight: 700;
-        transition: 0.25s;
-    }
-
-    .stButton > button:hover {
-        background: linear-gradient(90deg, #109cdb, #35c6ed);
-        color: white;
-        border: none;
-        box-shadow: 0 0 18px rgba(32, 174, 235, 0.35);
-    }
-
-    [data-testid="stAlert"] {
-        border-radius: 12px;
-        border: 1px solid #304967;
-    }
-
-    [data-testid="stDataFrame"] {
-        border: 1px solid #29415e;
-        border-radius: 12px;
-        overflow: hidden;
-    }
-
-    hr {
-        border-color: #253b56 !important;
-    }
-
-    [data-testid="stSidebar"] [data-testid="stRadio"] label {
-        color: #d5e3f5;
-    }
-
-    .stDownloadButton > button {
-        background: #126b55;
-        color: white;
-        border-radius: 9px;
-        border: 1px solid #258b70;
-    }
-
-    .stDownloadButton > button:hover {
-        background: #168568;
-        color: white;
-    }
-
-    #MainMenu, footer {
-        visibility: hidden;
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
-# -------------------- MƏLUMATLAR --------------------
-
-attack_data = {
-    "Stolen Password": {
-        "1FA": ("Compromised", 5, 5),
-        "2FA": ("Blocked", 2, 3),
-        "MFA": ("Blocked", 1, 2),
-    },
-    "SIM Swap": {
-        "1FA": ("Not applicable", 1, 1),
-        "2FA": ("Compromised", 5, 5),
-        "MFA": ("Blocked", 2, 3),
-    },
-    "Real-time Phishing": {
-        "1FA": ("Compromised", 5, 5),
-        "2FA": ("Compromised", 5, 5),
-        "MFA": ("Blocked", 1, 2),
-    },
-    "Session Hijacking": {
-        "1FA": ("Compromised", 5, 5),
-        "2FA": ("Compromised", 5, 5),
-        "MFA": ("Compromised", 5, 5),
-    },
+.stApp {
+    background-color: #0b1120;
+    color: #e2e8f0;
 }
 
-if "history" not in st.session_state:
-    st.session_state.history = []
+.main-title {
+    font-size: 38px;
+    font-weight: 800;
+    color: #38bdf8;
+}
 
-# -------------------- NAVİQASİYA --------------------
+.subtitle {
+    color: #94a3b8;
+    font-size: 16px;
+}
 
-st.sidebar.title("🔐 AUTH-LAB")
-st.sidebar.caption("AUTHENTICATION UNDER ATTACK")
-st.sidebar.caption("Simulation data is kept for this session only.")
-st.sidebar.divider()
+div[data-testid="stMetric"] {
+    background: #172338;
+    padding: 20px;
+    border-radius: 12px;
+    border: 1px solid #263650;
+}
 
-page = st.sidebar.radio(
-    "NAVIGATION",
-    [
-        "Dashboard",
-        "Authentication Lab",
-        "Attack Simulator",
-        "Risk Analyzer",
-        "Security Report",
-    ],
+div[data-testid="stMetricValue"] {
+    color: #38bdf8;
+}
+
+section[data-testid="stSidebar"] {
+    background-color: #111c30;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+
+# HEADER
+st.markdown(
+    '<div class="main-title">🔐 AI Password Analyzer</div>',
+    unsafe_allow_html=True
 )
 
-# -------------------- KÖMƏKÇİ FUNKSİYALAR --------------------
+st.markdown(
+    '<div class="subtitle">'
+    'Advanced Password Security Assessment System'
+    '</div>',
+    unsafe_allow_html=True
+)
+
+st.divider()
 
 
-def add_result(authentication, attack):
-    """Simulyasiya nəticəsini sessiya tarixçəsinə əlavə edir."""
-    outcome, likelihood, impact = attack_data[attack][authentication]
-    risk_score = likelihood * impact
-
-    result = {
-        "Time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "Authentication": authentication,
-        "Attack": attack,
-        "Outcome": outcome,
-        "Likelihood": likelihood,
-        "Impact": impact,
-        "Risk Score": risk_score,
-    }
-    st.session_state.history.append(result)
-    return result
-
-
-def style_chart(fig):
-    """Qrafiklərə tünd mövzu tətbiq edir."""
-    fig.update_layout(
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        font_color="#e6edf7",
-    )
-    return fig
-
-
-# -------------------- DASHBOARD --------------------
-
-if page == "Dashboard":
-    st.title("🔐 AUTH-LAB Dashboard")
-    st.write("Authentication security overview and recent simulation results.")
-
-    history_df = pd.DataFrame(st.session_state.history)
-    total_tests = len(history_df)
-
-    if total_tests:
-        breaches = int((history_df["Outcome"] == "Compromised").sum())
-        blocked = int((history_df["Outcome"] == "Blocked").sum())
-        average_risk = round(float(history_df["Risk Score"].mean()), 1)
-    else:
-        breaches = 0
-        blocked = 0
-        average_risk = None
-
-    metric_cols = st.columns(4)
-    metric_cols[0].metric("Tests run", total_tests)
-    metric_cols[1].metric("Breaches", breaches)
-    metric_cols[2].metric("Attacks blocked", blocked)
-    metric_cols[3].metric(
-        "Average risk",
-        f"{average_risk}/25" if average_risk is not None else "—",
-    )
+# SIDEBAR
+with st.sidebar:
+    st.title("🔐 Password Security")
+    st.write("Machine Learning Powered Analysis")
 
     st.divider()
-    left, right = st.columns([1.4, 1])
 
-    with left:
-        st.subheader("Recent simulation activity")
-        if total_tests:
-            chart = px.bar(
-                history_df,
-                x="Attack",
-                y="Risk Score",
-                color="Authentication",
-                barmode="group",
-                hover_data=["Outcome", "Likelihood", "Impact"],
-                title="Risk score by attack and authentication method",
-            )
-            style_chart(chart)
-            st.plotly_chart(chart, use_container_width=True)
-        else:
-            st.info("No simulation results yet. Run a test on another page.")
+    st.markdown("### Application Features")
 
-    with right:
-        st.subheader("Latest results")
-        if total_tests:
-            st.dataframe(history_df.tail(5), use_container_width=True, hide_index=True)
-        else:
-            st.info("The results table will appear after your first simulation.")
+    st.write("🔍 Password Strength Analysis")
+    st.write("🤖 Random Forest Prediction")
+    st.write("🛡️ Common Password Detection")
+    st.write("🔎 Pattern Detection")
+    st.write("📊 Entropy Analysis")
+    st.write("⏱️ Crack Time Estimation")
 
-# -------------------- AUTHENTICATION LAB --------------------
+    st.divider()
 
-elif page == "Authentication Lab":
-    st.title("🔑 Authentication Lab")
-    st.write("Compare the illustrative outcomes of different authentication methods.")
+    st.caption("AI Password Analyzer | 2026")
 
-    selected_attack = st.selectbox("Choose an attack", list(attack_data.keys()))
 
-    comparison_rows = []
-    for authentication, values in attack_data[selected_attack].items():
-        outcome, likelihood, impact = values
-        comparison_rows.append(
-            {
-                "Authentication": authentication,
-                "Outcome": outcome,
-                "Likelihood": likelihood,
-                "Impact": impact,
-                "Risk Score": likelihood * impact,
-            }
-        )
+# PASSWORD INPUT
+st.header("🔑 Password Testing")
 
-    comparison_df = pd.DataFrame(comparison_rows)
-    st.dataframe(comparison_df, use_container_width=True, hide_index=True)
+password = st.text_input(
+    "Enter your password",
+    type="password",
+    placeholder="Enter a password to analyze...",
+    help="Your password is analyzed locally by this application."
+)
 
-    chart = px.bar(
-        comparison_df,
-        x="Authentication",
-        y="Risk Score",
-        color="Outcome",
-        title=f"Risk comparison: {selected_attack}",
-        color_discrete_map={
-            "Compromised": "#ef5350",
-            "Blocked": "#26a69a",
-            "Not applicable": "#78909c",
-        },
-    )
-    style_chart(chart)
-    st.plotly_chart(chart, use_container_width=True)
+if not password:
 
-# -------------------- ATTACK SIMULATOR --------------------
-
-elif page == "Attack Simulator":
-    st.title("🧪 Attack Simulator")
-    st.write("Run an illustrative attack simulation and save its result.")
-
-    attack = st.selectbox("Select attack type", list(attack_data.keys()))
-    authentication = st.selectbox(
-        "Select authentication method",
-        ["1FA", "2FA", "MFA"],
+    st.info(
+        "Enter a password above to start the security assessment."
     )
 
-    if st.button("Run simulation"):
-        result = add_result(authentication, attack)
-        message = f"Result: {result['Outcome']} — risk score {result['Risk Score']}/25"
+    st.markdown("### Why use this application?")
 
-        if result["Outcome"] == "Compromised":
-            st.error(message)
-        elif result["Outcome"] == "Blocked":
-            st.success(message)
-        else:
-            st.info(message)
+    col1, col2, col3 = st.columns(3)
 
-        st.dataframe(
-            pd.DataFrame([result]),
-            use_container_width=True,
-            hide_index=True,
+    with col1:
+        st.markdown("### 🤖 AI Analysis")
+        st.write("Machine Learning based password classification.")
+
+    with col2:
+        st.markdown("### 🛡️ Security Checks")
+        st.write("Detection of common and predictable passwords.")
+
+    with col3:
+        st.markdown("### 📊 Detailed Results")
+        st.write("Security score, entropy and estimated crack time.")
+
+else:
+
+    # RULE-BASED ANALYSIS
+    analysis = analyze_password(password)
+
+    st.divider()
+    st.header("📊 Security Dashboard")
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    with col1:
+        st.metric(
+            "Security Score",
+            f"{analysis['score']}/6"
         )
 
-# -------------------- RISK ANALYZER --------------------
-
-elif page == "Risk Analyzer":
-    st.title("📊 Risk Analyzer")
-    st.write("Review the illustrative likelihood and impact scores for each scenario.")
-
-    rows = []
-    for attack, methods in attack_data.items():
-        for authentication, values in methods.items():
-            outcome, likelihood, impact = values
-            rows.append(
-                {
-                    "Attack": attack,
-                    "Authentication": authentication,
-                    "Outcome": outcome,
-                    "Likelihood": likelihood,
-                    "Impact": impact,
-                    "Risk Score": likelihood * impact,
-                }
-            )
-
-    risk_df = pd.DataFrame(rows)
-    st.dataframe(risk_df, use_container_width=True, hide_index=True)
-
-    chart = px.scatter(
-        risk_df,
-        x="Likelihood",
-        y="Impact",
-        size="Risk Score",
-        color="Authentication",
-        hover_name="Attack",
-        hover_data=["Outcome", "Risk Score"],
-        title="Likelihood and impact by scenario",
-        size_max=35,
-    )
-    style_chart(chart)
-    st.plotly_chart(chart, use_container_width=True)
-
-# -------------------- SECURITY REPORT --------------------
-
-elif page == "Security Report":
-    st.title("🛡️ Security Report")
-    st.write("View and download the simulations run during this session.")
-
-    if st.session_state.history:
-        report_df = pd.DataFrame(st.session_state.history)
-        st.dataframe(report_df, use_container_width=True, hide_index=True)
-
-        csv_data = report_df.to_csv(index=False).encode("utf-8")
-        st.download_button(
-            label="Download report as CSV",
-            data=csv_data,
-            file_name="auth_lab_security_report.csv",
-            mime="text/csv",
+    with col2:
+        st.metric(
+            "Password Length",
+            analysis["length"]
         )
 
-        if st.button("Clear session results"):
-            st.session_state.history = []
-            st.rerun()
+    with col3:
+        st.metric(
+            "Security Status",
+            analysis["status"]
+        )
+
+    with col4:
+        st.metric(
+            "Entropy",
+            f"{analysis['entropy']} bits"
+        )
+
+    st.progress(analysis["score"] / 6)
+
+    # PASSWORD REQUIREMENTS
+    st.divider()
+    st.header("📋 Password Requirements")
+
+    left, right = st.columns(2)
+
+    checks = list(analysis["checks"].items())
+
+    for index, (name, passed) in enumerate(checks):
+
+        target = left if index % 2 == 0 else right
+
+        with target:
+            if passed:
+                st.success(f"✓ {name}")
+            else:
+                st.error(f"✗ {name}")
+
+    # COMMON PASSWORD DETECTION
+    st.divider()
+    st.header("🛡️ Common Password Detection")
+
+    if analysis["is_common"]:
+        st.error(
+            "Common password detected! "
+            "This password is easy to guess."
+        )
     else:
-        st.info("No report data yet. Run a simulation first.")
+        st.success(
+            "No match found in the local common password list."
+        )
+
+    # PATTERN DETECTION
+    st.divider()
+    st.header("🔎 Pattern Detection")
+
+    pattern_col1, pattern_col2 = st.columns(2)
+
+    with pattern_col1:
+        if analysis["patterns"]["repeated"]:
+            st.warning("Repeated characters detected.")
+        else:
+            st.success("No repeated character pattern detected.")
+
+    with pattern_col2:
+        if analysis["patterns"]["sequential"]:
+            st.warning("Sequential pattern detected.")
+        else:
+            st.success("No known sequential pattern detected.")
+
+    # MACHINE LEARNING
+    st.divider()
+    st.header("🤖 Artificial Intelligence Analysis")
+
+    try:
+
+        result = predict_strength(password)
+
+        prediction = result["prediction"]
+        confidence = result["confidence"]
+
+        ai_col1, ai_col2 = st.columns(2)
+
+        with ai_col1:
+            st.metric(
+                "Random Forest Prediction",
+                prediction
+            )
+
+        with ai_col2:
+            st.metric(
+                "Model Confidence",
+                f"{confidence:.2f}%"
+            )
+
+        st.progress(
+            max(0.0, min(confidence / 100, 1.0))
+        )
+
+        st.caption(
+            "Model confidence is not the probability that "
+            "a password is actually secure."
+        )
+
+    except Exception as error:
+
+        st.error(
+            f"AI Model could not complete the prediction: {error}"
+        )
+
+    # CRACK TIME
+    st.divider()
+    st.header("⏱️ Crack Time Estimation")
+
+    st.info(
+        f"Estimated time: {analysis['crack_time']}"
+    )
+
+    st.caption(
+        "Theoretical estimate using an assumed rate of "
+        "1 billion guesses per second and half of the "
+        "estimated search space. Real results can differ."
+    )
+
+    # RECOMMENDATIONS
+    st.divider()
+    st.header("💡 Security Recommendations")
+
+    if analysis["recommendations"]:
+
+        for recommendation in analysis["recommendations"]:
+            st.warning("⚠️ " + recommendation)
+
+    else:
+
+        st.success(
+            "No basic security issues were detected."
+        )
+
+    # FINAL ASSESSMENT
+    st.divider()
+    st.header("📝 Final Security Assessment")
+
+    if analysis["is_common"] or analysis["status"] == "Weak":
+
+        st.error(
+            "Your password needs improvement. "
+            "Choose a longer and less predictable password."
+        )
+
+    elif analysis["status"] == "Medium":
+
+        st.warning(
+            "Your password has moderate security. "
+            "Consider improving its complexity and uniqueness."
+        )
+
+    else:
+
+        st.success(
+            "Your password meets the basic security criteria. "
+            "Consider using a unique password for every account."
+        )
+
+
+# FOOTER
+st.divider()
+
+st.caption(
+    "AI Password Analyzer | Educational Information Security Project"
+)
+
+st.caption(
+    "Passwords are processed in application memory and are not "
+    "intentionally stored by this application. "
+    "Do not enter real personal passwords during testing."
+)
